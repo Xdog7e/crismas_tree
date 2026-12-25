@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Pixel Christmas Tree</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      height: 100vh;
+      background: radial-gradient(circle at 50% 42%, #112242 0%, #070d1c 58%, #040711 100%);
+      overflow: hidden;
+      cursor: grab;
+      user-select: none;
+    }
+    body:active { cursor: grabbing; }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <script>
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      initBackground();
+    }
+
+    // 3D particle lists
+    const particles = [];
+    const lightColors = [
+      "#ff4d6d", // berry red
+      "#ffd166", // warm gold
+      "#4cc9f0", // icy cyan
+      "#ff9f1c", // amber
+      "#c77dff", // soft violet
+      "#fff3b0", // cream white
+    ];
+    const pineColors = ["#0f5132", "#146c43", "#198754", "#28a745", "#43c679"];
+
+    // 1) Tree body: layered 3D cone pine needles
+    const PINE_COUNT = 680;
+    for (let i = 0; i < PINE_COUNT; i++) {
+      // Bias slightly toward bottom so volume feels balanced
+      const hNorm = Math.pow(Math.random(), 0.78); // 0 = top, 1 = bottom
+      const tiers = 5;
+      const tierWave = 1 + 0.16 * Math.sin(hNorm * Math.PI * 2 * tiers);
+      const maxR = hNorm * 145 * tierWave;
+      // Put most needles near outer shell for crisp silhouette
+      const r = maxR * (0.72 + Math.random() * 0.30);
+      const angle = Math.random() * Math.PI * 2;
+      const y = hNorm * 310 - 155;
+
+      const isSnowTip = Math.random() > 0.90 && r > maxR * 0.88;
+      particles.push({
+        type: "pine",
+        x: Math.cos(angle) * r,
+        y,
+        z: Math.sin(angle) * r,
+        size: isSnowTip ? 3.5 : (2.6 + Math.random() * 2.2),
+        color: isSnowTip ? "#e6f3ff" : pineColors[Math.floor(Math.random() * pineColors.length)],
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.001 + Math.random() * 0.002,
+      });
+    }
+
+    // 2) Glowing spiral fairy lights wrapping around the 3D tree
+    const SPIRAL_LIGHTS = 150;
+    const TURNS = 6.5;
+    for (let i = 0; i < SPIRAL_LIGHTS; i++) {
+      const t = i / (SPIRAL_LIGHTS - 1); // 0 = top, 1 = bottom
+      const hNorm = 0.03 + t * 0.95;
+      const tiers = 5;
+      const tierWave = 1 + 0.14 * Math.sin(hNorm * Math.PI * 2 * tiers);
+      const r = hNorm * 148 * tierWave + 4;
+      const angle = t * TURNS * Math.PI * 2;
+      const y = hNorm * 310 - 155;
+
+      particles.push({
+        type: "light",
+        x: Math.cos(angle) * r,
+        y,
+        z: Math.sin(angle) * r,
+        size: 4.5 + Math.random() * 2.2,
+        color: lightColors[i % lightColors.length],
+        phase: i * 0.45,
+        speed: 0.0035 + Math.random() * 0.0025,
+      });
+    }
+
+    // 3) Scattered larger glowing ornaments
+    const ORNAMENT_COUNT = 34;
+    for (let i = 0; i < ORNAMENT_COUNT; i++) {
+      const hNorm = 0.16 + Math.random() * 0.82;
+      const r = hNorm * 146;
+      const angle = Math.random() * Math.PI * 2;
+      const y = hNorm * 310 - 155;
+
+      particles.push({
+        type: "ornament",
+        x: Math.cos(angle) * r,
+        y,
+        z: Math.sin(angle) * r,
+        size: 7.2,
+        color: lightColors[Math.floor(Math.random() * lightColors.length)],
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.0025 + Math.random() * 0.002,
+      });
+    }
+
+    // 4) Trunk made of pixel particles
+    for (let i = 0; i < 65; i++) {
+      const hNorm = Math.random();
+      const r = 14 + Math.random() * 8;
+      const angle = Math.random() * Math.PI * 2;
+      particles.push({
+        type: "trunk",
+        x: Math.cos(angle) * r,
+        y: 156 + hNorm * 46,
+        z: Math.sin(angle) * r,
+        size: 4.2,
+        color: Math.random() > 0.45 ? "#7a4b2a" : "#4d2e19",
+        phase: 0,
+        speed: 0,
+      });
+    }
+
+    // 5) Base ring of soft glowing snow-magic sparkles
+    for (let i = 0; i < 56; i++) {
+      const angle = (i / 56) * Math.PI * 2;
+      const r = 152 + Math.sin(i * 3) * 14;
+      particles.push({
+        type: "ring",
+        x: Math.cos(angle) * r,
+        y: 202 + Math.sin(i * 5) * 4,
+        z: Math.sin(angle) * r,
+        size: 2.8,
+        color: i % 2 === 0 ? "#8ecae6" : "#fff3b0",
+        phase: i * 0.3,
+        speed: 0.003,
+      });
+    }
+
+    // 6) 3D pixel gift boxes around the base of the trunk
+    function addGiftBox(cx, baseY, cz, w, h, d, angle, boxColor, shadeColor, ribbonColor) {
+      const step = 6;
+      const cosA = Math.cos(angle);
+      const sinA = Math.sin(angle);
+
+      const pushLocal = (lx, ly, lz, color, size = 5.4, type = "gift") => {
+        particles.push({
+          type,
+          x: cx + lx * cosA - lz * sinA,
+          y: baseY - ly,
+          z: cz + lx * sinA + lz * cosA,
+          size,
+          color,
+          phase: 0,
+          speed: 0,
+        });
+      };
+
+      const hw = w / 2;
+      const hd = d / 2;
+
+      // Top face
+      for (let lx = -hw; lx <= hw; lx += step) {
+        for (let lz = -hd; lz <= hd; lz += step) {
+          const isRibbon = Math.abs(lx) < step * 0.65 || Math.abs(lz) < step * 0.65;
+          pushLocal(lx, h, lz, isRibbon ? ribbonColor : boxColor, 5.8);
+        }
+      }
+
+      // Front & back faces (z = +-hd)
+      for (let lx = -hw; lx <= hw; lx += step) {
+        for (let ly = 0; ly < h; ly += step) {
+          const isRibbon = Math.abs(lx) < step * 0.65 || Math.abs(ly - h * 0.5) < step * 0.55;
+          pushLocal(lx, ly, hd, isRibbon ? ribbonColor : boxColor, 5.6);
+          pushLocal(lx, ly, -hd, isRibbon ? ribbonColor : shadeColor, 5.6);
+        }
+      }
+
+      // Left & right faces (x = +-hw)
+      for (let lz = -hd + step; lz <= hd - step; lz += step) {
+        for (let ly = 0; ly < h; ly += step) {
+          const isRibbon = Math.abs(lz) < step * 0.65 || Math.abs(ly - h * 0.5) < step * 0.55;
+          pushLocal(hw, ly, lz, isRibbon ? ribbonColor : shadeColor, 5.6);
+          pushLocal(-hw, ly, lz, isRibbon ? ribbonColor : shadeColor, 5.6);
+        }
+      }
+
+      // Cute pixel bow on top
+      pushLocal(0, h + step, 0, ribbonColor, 5.2);
+      pushLocal(-step, h + step * 1.4, 0, ribbonColor, 4.6);
+      pushLocal(step, h + step * 1.4, 0, ribbonColor, 4.6);
+      pushLocal(0, h + step * 1.4, -step, ribbonColor, 4.6);
+      pushLocal(0, h + step * 1.4, step, ribbonColor, 4.6);
+    }
+
+    addGiftBox(-56, 202, 28,  34, 28, 30, 0.25,  "#d62828", "#9e1c1c", "#ffd166"); // Red & gold
+    addGiftBox(52,  202, 34,  30, 34, 30, -0.35, "#3a86ff", "#255ab5", "#fff3b0"); // Blue & cream
+    addGiftBox(16,  202, -56, 36, 24, 28, 0.5,   "#ffd166", "#c9972e", "#d62828"); // Gold & red
+    addGiftBox(-44, 202, -46, 26, 26, 26, -0.2,  "#9b5de5", "#6d39ad", "#f15bb5"); // Purple & pink
+    addGiftBox(66,  202, -28, 28, 22, 24, 0.4,   "#2ec4b6", "#1f8a80", "#ffffff"); // Teal & white
+
+    // 7) Background stars & reduced gentle snowfall
+    let bgStars = [];
+    let flakes = [];
+
+    function initBackground() {
+      bgStars = Array.from({ length: 55 }, () => ({
+        x: Math.random() * width,
+        y: Math.random() * (height * 0.72),
+        size: Math.random() > 0.7 ? 2.5 : 1.5,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.0015 + Math.random() * 0.0025,
+      }));
+
+      // Much lighter, sparser snowfall
+      flakes = Array.from({ length: 28 }, () => ({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        size: Math.random() > 0.65 ? 3 : 2,
+        speedY: 0.35 + Math.random() * 0.55,
+        drift: Math.random() * Math.PI * 2,
+      }));
+    }
+
+    // Rotation state (smooth auto-spin + optional pointer drag)
+    let rotY = 0;
+    let dragVel = 0;
+    let isDragging = false;
+    let lastX = 0;
+
+    window.addEventListener("pointerdown", (e) => {
+      isDragging = true;
+      lastX = e.clientX;
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - lastX;
+      lastX = e.clientX;
+      rotY += dx * 0.008;
+      dragVel = dx * 0.002;
+    });
+    window.addEventListener("pointerup", () => {
+      isDragging = false;
+    });
+
+    function project(x, y, z, scaleFactor) {
+      const cosY = Math.cos(rotY);
+      const sinY = Math.sin(rotY);
+
+      // Rotate around Y axis
+      const rx = x * cosY - z * sinY;
+      const rz = x * sinY + z * cosY;
+
+      // Slight downward camera tilt
+      const tilt = 0.14;
+      const cosX = Math.cos(tilt);
+      const sinX = Math.sin(tilt);
+      const ry = y * cosX - rz * sinX;
+      const fz = y * sinX + rz * cosX;
+
+      const fov = 560;
+      const depth = fov / (fov + fz + 180);
+
+      return {
+        sx: width / 2 + rx * depth * scaleFactor,
+        sy: height * 0.50 + ry * depth * scaleFactor,
+        depth,
+        fz,
+      };
+    }
+
+    function drawPixelStar(time, scaleFactor) {
+      const top = project(0, -168, 0, scaleFactor);
+      const pulse = 0.85 + 0.25 * Math.sin(time * 0.005);
+      const s = Math.max(2.5, 4.5 * top.depth * scaleFactor * pulse);
+
+      ctx.save();
+      ctx.translate(top.sx, top.sy);
+
+      // Soft radial glow behind star
+      const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, s * 7.5);
+      grad.addColorStop(0, "rgba(255, 240, 150, 0.95)");
+      grad.addColorStop(0.35, "rgba(255, 209, 102, 0.40)");
+      grad.addColorStop(1, "rgba(255, 209, 102, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, s * 7.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 8-bit pixel star shape (7x7)
+      const pattern = [
+        "...Y...",
+        "...Y...",
+        "..YWY..",
+        "YYWWWYY",
+        "..YWY..",
+        ".Y.Y.Y.",
+        "Y.....Y",
+      ];
+      for (let r = 0; r < pattern.length; r++) {
+        for (let c = 0; c < pattern[r].length; c++) {
+          const ch = pattern[r][c];
+          if (ch === ".") continue;
+          ctx.fillStyle = ch === "W" ? "#fffbe6" : "#ffd166";
+          ctx.fillRect((c - 3.5) * s, (r - 3.5) * s, s + 0.4, s + 0.4);
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function draw(time) {
+      ctx.clearRect(0, 0, width, height);
+
+      // Responsive tree scale
+      const scaleFactor = Math.min(width / 520, height / 490, 1.45);
+
+      // Subtle background pixel stars
+      for (const st of bgStars) {
+        const a = 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(time * st.speed + st.phase));
+        ctx.fillStyle = `rgba(215, 232, 255, ${a.toFixed(2)})`;
+        ctx.fillRect(st.x, st.y, st.size, st.size);
+      }
+
+      // Update spin
+      if (!isDragging) {
+        rotY += 0.0065 + dragVel;
+        dragVel *= 0.94;
+      }
+
+      // Project & depth-sort all 3D particles (back to front)
+      const projected = particles.map((p) => ({
+        p,
+        ...project(p.x, p.y, p.z, scaleFactor),
+      }));
+      projected.sort((a, b) => b.fz - a.fz);
+
+      for (const item of projected) {
+        const { p, sx, sy, depth } = item;
+        const size = Math.max(1.8, p.size * depth * scaleFactor);
+        const depthAlpha = Math.max(0.28, Math.min(1, (depth - 0.5) * 1.65));
+
+        if (p.type === "pine" || p.type === "trunk" || p.type === "gift") {
+          ctx.globalAlpha = p.type === "gift" ? Math.max(0.55, depthAlpha) : depthAlpha;
+          ctx.fillStyle = p.color;
+          // Crisp pixel square particle
+          ctx.fillRect(sx - size / 2, sy - size / 2, size, size);
+        } else if (p.type === "ring") {
+          const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(time * p.speed + p.phase));
+          ctx.globalAlpha = depthAlpha * twinkle * 0.85;
+          ctx.fillStyle = p.color;
+          ctx.fillRect(sx - size / 2, sy - size / 2, size, size);
+        } else {
+          // Glowing fairy lights & ornaments
+          const twinkle = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(time * p.speed + p.phase));
+          const glowR = size * (p.type === "ornament" ? 2.6 : 3.2) * (0.8 + 0.3 * twinkle);
+
+          ctx.globalAlpha = depthAlpha * (0.35 + 0.55 * twinkle);
+          const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, glowR);
+          grad.addColorStop(0, p.color);
+          grad.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(sx, sy, glowR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Bright pixel core
+          ctx.globalAlpha = Math.min(1, depthAlpha * (0.7 + 0.4 * twinkle));
+          ctx.fillStyle = p.color;
+          ctx.fillRect(sx - size / 2, sy - size / 2, size, size);
+
+          // Tiny white glint on bright peak
+          if (twinkle > 0.72) {
+            ctx.fillStyle = "#ffffff";
+            const g = size * 0.45;
+            ctx.fillRect(sx - g / 2, sy - g / 2, g, g);
+          }
+        }
+      }
+
+      ctx.globalAlpha = 1;
+      drawPixelStar(time, scaleFactor);
+
+      // Reduced gentle falling pixel snow
+      ctx.fillStyle = "rgba(235, 245, 255, 0.78)";
+      for (const f of flakes) {
+        f.y += f.speedY;
+        f.x += Math.sin(time * 0.0008 + f.drift) * 0.22;
+        if (f.y > height + 4) {
+          f.y = -4;
+          f.x = Math.random() * width;
+        }
+        ctx.fillRect(f.x, f.y, f.size, f.size);
+      }
+
+      requestAnimationFrame(draw);
+    }
+
+    window.addEventListener("resize", resize);
+    resize();
+    requestAnimationFrame(draw);
+  </script>
+</body>
+</html>
